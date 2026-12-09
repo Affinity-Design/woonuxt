@@ -2,6 +2,7 @@
 // Bypasses all session-based GraphQL issues by using admin-level authentication
 // Enhanced with retry logic and better error handling for reliability
 import {getSafeErrorLogDetails} from '#shared/utils/publicErrorMessages.mjs';
+import {parseWooCommercePriceNumber, resolveOrderShippingLineTotal} from '#shared/utils/checkoutShippingTax.mjs';
 
 // Helper function for retry with exponential backoff
 async function fetchWithRetry(url: string, options: RequestInit, maxRetries = 3): Promise<Response> {
@@ -590,12 +591,9 @@ export default defineEventHandler(async (event) => {
               {
                 methodId: shippingMethod?.id || shippingMethod || 'flat_rate',
                 methodTitle: shippingMethod?.title || shippingMethod?.label || 'Shipping',
-                // Ensure shipping total is tax-exclusive by subtracting shipping tax
-                total: (() => {
-                  const sTotal = parseFloat(parseCADPrice(cartTotals.shippingTotal) || '0');
-                  const sTax = parseFloat(parseCADPrice(cartTotals.shippingTax) || '0');
-                  return Math.max(0, sTotal - sTax).toFixed(2);
-                })(),
+                // WPGraphQL Cart.shippingTotal (WC_Cart::get_shipping_total) is already tax-exclusive;
+                // never subtract shippingTax or WooCommerce will double-strip tax and under-report shipping.
+                total: resolveOrderShippingLineTotal(cartTotals.shippingTotal),
               },
             ]
           : [],
@@ -760,6 +758,20 @@ export default defineEventHandler(async (event) => {
       status: orderData.status,
       total: orderData.total,
     });
+
+    // Sanity-check WooCommerce's calculated order total against the cart total paid in Helcim.
+    const createdOrderTotalNumber = parseWooCommercePriceNumber(orderData.total);
+    const paidCartTotalNumber = parseWooCommercePriceNumber(cartTotals?.total);
+    if (paidCartTotalNumber > 0 && Math.abs(createdOrderTotalNumber - paidCartTotalNumber) > 0.01) {
+      console.warn('⚠️ Order total drift detected between Helcim cart total and created WooCommerce order:', {
+        orderId: orderData.databaseId,
+        orderNumber: orderData.orderNumber,
+        paidCartTotal: paidCartTotalNumber.toFixed(2),
+        createdOrderTotal: createdOrderTotalNumber.toFixed(2),
+        cartShippingTax: cleanPriceText(cartTotals?.shippingTax) || '0',
+        orderShippingTax: orderData.shippingTax,
+      });
+    }
 
     // Line items are already created by GraphQL mutation with all necessary data
     // No need to update them separately to avoid duplicates

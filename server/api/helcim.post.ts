@@ -1,6 +1,7 @@
 // server/api/helcim.post.ts
 import {defineEventHandler, createError, readBody} from 'h3';
 import {getSafeErrorLogDetails, getSafePaymentErrorMessage} from '#shared/utils/publicErrorMessages.mjs';
+import {reconcileHelcimInvoiceAmount} from '#shared/utils/checkoutShippingTax.mjs';
 
 // Types for Helcim line items
 interface HelcimLineItem {
@@ -289,25 +290,41 @@ export default defineEventHandler(async (event) => {
             mismatch: Math.abs(computedInvoiceTotal - amountInDollars).toFixed(4),
           });
 
-          // If there's a mismatch, use the computed invoice total as the payment amount
-          // so Helcim sees matching values. Log it loudly for debugging.
-          if (Math.abs(computedInvoiceTotal - amountInDollars) > 0.001) {
-            console.warn(
-              `[Helcim API] ⚠️ AMOUNT MISMATCH DETECTED! ` +
-                `Cart total (${amountInDollars}) ≠ Invoice total (${computedInvoiceTotal}). ` +
-                `Adjusting payment amount to match invoice to prevent "Could not complete CC transaction" error.`,
-            );
-            helcimRequestBody.amount = computedInvoiceTotal;
-          }
-
-          console.log('[Helcim API] Including invoice with line items:', {
-            lineItemCount: formattedLineItems.length,
-            lineItems: formattedLineItems,
-            shipping: invoiceRequest.shipping,
-            tax: invoiceRequest.tax,
-            discount: invoiceRequest.discount,
-            reconciledAmount: helcimRequestBody.amount,
+          // Reconcile minor rounding drift (<= $0.05) so Helcim accepts the invoiceRequest.
+          // If drift exceeds $0.05, NEVER silently override the authoritative WooCommerce cart total —
+          // drop invoiceRequest and charge amountInDollars directly (same as discounted orders).
+          const invoiceReconciliation = reconcileHelcimInvoiceAmount({
+            cartTotal: amountInDollars,
+            computedInvoiceTotal,
           });
+
+          if (invoiceReconciliation.skippedDueToDrift) {
+            console.warn(
+              `[Helcim API] ⚠️ MATERIAL AMOUNT MISMATCH DETECTED (${invoiceReconciliation.drift.toFixed(2)})! ` +
+                `Cart total (${amountInDollars}) ≠ Invoice total (${computedInvoiceTotal}). ` +
+                `Dropping invoiceRequest to preserve authoritative WooCommerce cart total.`,
+            );
+            delete helcimRequestBody.invoiceRequest;
+            helcimRequestBody.amount = invoiceReconciliation.chargeAmount;
+          } else {
+            if (invoiceReconciliation.adjustedForRounding) {
+              console.warn(
+                `[Helcim API] ⚠️ SMALL ROUNDING MISMATCH DETECTED! ` +
+                  `Cart total (${amountInDollars}) ≠ Invoice total (${computedInvoiceTotal}). ` +
+                  `Adjusting payment amount to match invoice to prevent "Could not complete CC transaction" error.`,
+              );
+              helcimRequestBody.amount = invoiceReconciliation.chargeAmount;
+            }
+
+            console.log('[Helcim API] Including invoice with line items:', {
+              lineItemCount: formattedLineItems.length,
+              lineItems: formattedLineItems,
+              shipping: invoiceRequest.shipping,
+              tax: invoiceRequest.tax,
+              discount: invoiceRequest.discount,
+              reconciledAmount: helcimRequestBody.amount,
+            });
+          }
         } else if (lineItems && Array.isArray(lineItems) && lineItems.length > 0 && hasDiscount) {
           // Helcim requires newly-created invoice line totals to exactly match the payment amount.
           // Coupon orders have tax/discount rounding handled by Woo, so charge the final amount only.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {convertToCAD, formatPriceWithCAD, cleanAndExtractPriceInfo} from '~/utils/priceConverter';
+import {resolveOrderSummaryTaxField} from '#shared/utils/checkoutShippingTax.mjs';
 
 const {cart, isUpdatingCart, isApplyingDeliveryDefault} = useCart();
 const {exchangeRate} = useExchangeRate();
@@ -40,6 +41,16 @@ const formatPrice = (priceString: string | null | undefined): string => {
   return cleaned;
 };
 
+// Before shipping address confirmation, show product-only tax (contentsTax) so an unconfirmed
+// or pre-filled address's shipping tax does not inflate the Tax line or pre-shipping total.
+const displayedTaxAmount = computed(() =>
+  resolveOrderSummaryTaxField({
+    showShippingRates: showShippingRates.value,
+    totalTax: cart.value?.totalTax,
+    contentsTax: (cart.value as any)?.contentsTax,
+  }),
+);
+
 // Total without shipping — for when user hasn't entered address yet.
 // Sums the DISPLAYED values (after formatPrice conversion) to guarantee
 // the total always equals subtotal + tax - discount as shown on screen.
@@ -47,7 +58,7 @@ const formatPrice = (priceString: string | null | undefined): string => {
 const totalWithoutShipping = computed(() => {
   // Parse the already-formatted CAD display values for each line
   const subtotalCAD = parseWooPrice(formatPrice(cart.value?.subtotal));
-  const taxCAD = parseWooPrice(formatPrice(cart.value?.totalTax));
+  const taxCAD = parseWooPrice(formatPrice(displayedTaxAmount.value));
   const discountCAD = parseWooPrice(formatPrice(cart.value?.discountTotal));
   const result = Math.max(0, subtotalCAD + taxCAD - discountCAD);
   if (result === 0) return '$0.00 CAD';
@@ -87,7 +98,7 @@ const totalWithoutShipping = computed(() => {
       <!-- Tax -->
       <div class="flex justify-between">
         <span>{{ $t('messages.general.tax') }}</span>
-        <span class="text-gray-700 tabular-nums">{{ formatPrice(cart.totalTax) }}</span>
+        <span class="text-gray-700 tabular-nums">{{ formatPrice(displayedTaxAmount) }}</span>
       </div>
       <!-- Discount -->
       <Transition name="scale-y" mode="out-in">

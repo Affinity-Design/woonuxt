@@ -43,6 +43,8 @@ export default defineEventHandler(async (event) => {
           rawTotal: total(format: RAW)
           subtotal
           totalTax
+          contentsTax
+          shippingTax
           discountTotal
           rawDiscountTotal: discountTotal(format: RAW)
           shippingTotal

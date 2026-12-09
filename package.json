@@ -45,6 +45,7 @@
     "test:wordpress-email-safety": "node --test tests/wordpressTransactionalEmailSafety.test.mjs",
     "test:upsell-matcher": "node --test tests/upsellMatcher.test.mjs",
     "test:woo-session": "node --test tests/wooSession.test.mjs",
+    "test:shipping-tax": "node --test tests/checkoutShippingTax.test.mjs",
     "debug:cache": "node scripts/debug-cache.js",
     "optimize-images": "node scripts/optimize-images.js",
     "import-category-images": "node scripts/import-category-images.js",

@@ -9,3 +9,5 @@
 # No replacement needed: no document spreads ...ProductPricing or ...ProductStock. If one ever does, add
 # upstream WooNuxt 45f45341's per-type onSale version under queries/ with a different file name.
 app/queries/fragments/ProductPricingFragment.gql
+# CartFragment in woonuxt_base omits shippingTax and contentsTax; replaced by root queries/fragments/CartFragment.gql.
+app/queries/fragments/CartFragment.gql
