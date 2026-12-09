@@ -1,7 +1,7 @@
 // server/api/helcim.post.ts
 import {defineEventHandler, createError, readBody} from 'h3';
 import {getSafeErrorLogDetails, getSafePaymentErrorMessage} from '#shared/utils/publicErrorMessages.mjs';
-import {reconcileHelcimInvoiceAmount} from '#shared/utils/checkoutShippingTax.mjs';
+import {buildFallbackSummaryInvoiceRequest, reconcileHelcimInvoiceAmount} from '#shared/utils/checkoutShippingTax.mjs';
 
 // Types for Helcim line items
 interface HelcimLineItem {
@@ -299,12 +299,20 @@ export default defineEventHandler(async (event) => {
           });
 
           if (invoiceReconciliation.skippedDueToDrift) {
+            const fallbackInvoiceRequest = buildFallbackSummaryInvoiceRequest({
+              chargeAmount: invoiceReconciliation.chargeAmount,
+              invoiceNumber: invoiceRequest.invoiceNumber,
+            });
             console.warn(
               `[Helcim API] ⚠️ MATERIAL AMOUNT MISMATCH DETECTED (${invoiceReconciliation.drift.toFixed(2)})! ` +
                 `Cart total (${amountInDollars}) ≠ Invoice total (${computedInvoiceTotal}). ` +
-                `Dropping invoiceRequest to preserve authoritative WooCommerce cart total.`,
+                `${fallbackInvoiceRequest ? "Replacing detailed invoice breakdown with summary invoice to preserve attempt invoiceNumber and authoritative cart total." : "Dropping invoiceRequest to preserve authoritative WooCommerce cart total."}`,
             );
-            delete helcimRequestBody.invoiceRequest;
+            if (fallbackInvoiceRequest) {
+              helcimRequestBody.invoiceRequest = fallbackInvoiceRequest;
+            } else {
+              delete helcimRequestBody.invoiceRequest;
+            }
             helcimRequestBody.amount = invoiceReconciliation.chargeAmount;
           } else {
             if (invoiceReconciliation.adjustedForRounding) {

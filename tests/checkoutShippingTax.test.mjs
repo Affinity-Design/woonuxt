@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildFallbackSummaryInvoiceRequest,
   parseWooCommercePriceNumber,
   reconcileHelcimInvoiceAmount,
   resolveOrderShippingLineTotal,
@@ -85,4 +86,26 @@ test('reconcileHelcimInvoiceAmount reconciles tiny rounding drift <= $0.05 but r
   assert.equal(materialDrift.chargeAmount, 28.74);
   assert.equal(materialDrift.adjustedForRounding, false);
   assert.equal(materialDrift.skippedDueToDrift, true);
+});
+
+test('buildFallbackSummaryInvoiceRequest preserves attempt invoiceNumber with matching total', () => {
+  const summaryInvoice = buildFallbackSummaryInvoiceRequest({
+    chargeAmount: 28.74,
+    invoiceNumber: 'PSP-1234ABCD5678EF90',
+  });
+  assert.deepEqual(summaryInvoice, {
+    invoiceNumber: 'PSP-1234ABCD5678EF90',
+    lineItems: [
+      {
+        description: 'ProSkaters Place Order',
+        quantity: 1,
+        price: 28.74,
+        total: 28.74,
+      },
+    ],
+  });
+
+  // Returns null when no invoiceNumber exists to preserve
+  assert.equal(buildFallbackSummaryInvoiceRequest({chargeAmount: 28.74, invoiceNumber: ''}), null);
+  assert.equal(buildFallbackSummaryInvoiceRequest({chargeAmount: 28.74, invoiceNumber: undefined}), null);
 });

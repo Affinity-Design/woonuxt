@@ -94,3 +94,27 @@ export function reconcileHelcimInvoiceAmount({cartTotal, computedInvoiceTotal, m
     drift,
   };
 }
+
+/**
+ * Builds a minimal single-line Helcim `invoiceRequest` when the detailed breakdown drifts
+ * materially from `cart.rawTotal`, preserving the attempt-derived `invoiceNumber` so
+ * `findHelcimChargeForAttempt()` and order recovery remain linked to the charge.
+ * Returns `null` when there is no `invoiceNumber` to preserve.
+ */
+export function buildFallbackSummaryInvoiceRequest({chargeAmount, invoiceNumber}) {
+  const normalizedInvoiceNumber = typeof invoiceNumber === 'string' ? invoiceNumber.trim() : '';
+  if (!normalizedInvoiceNumber) return null;
+
+  const normalizedAmount = Number.parseFloat(Number(chargeAmount || 0).toFixed(2));
+  return {
+    invoiceNumber: normalizedInvoiceNumber,
+    lineItems: [
+      {
+        description: 'ProSkaters Place Order',
+        quantity: 1,
+        price: normalizedAmount,
+        total: normalizedAmount,
+      },
+    ],
+  };
+}
