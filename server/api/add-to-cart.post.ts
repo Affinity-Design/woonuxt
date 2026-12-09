@@ -83,9 +83,11 @@ const ADD_TO_CART_MUTATION = `
         }
         subtotal
         subtotalTax
+        contentsTax
         shippingTax
         shippingTotal
         total
+        rawTotal: total(format: RAW)
         totalTax
         discountTax
         discountTotal
