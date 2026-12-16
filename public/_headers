@@ -12,6 +12,20 @@
   X-XSS-Protection: 1; mode=block
   Referrer-Policy: strict-origin-when-cross-origin
 
+# Keep non-production hosts out of search indexes. Prerendered pages (home,
+# blog, /contact, ...) are excluded from the Worker by dist/_routes.json, so
+# server/middleware/noindex-non-production.ts never sees them; these
+# host-scoped rules cover them. They never match proskatersplace.ca or www, so
+# this file is safe to ship to the production project.
+https://test.proskatersplace.ca/*
+  X-Robots-Tag: noindex, nofollow
+
+https://dev.proskatersplace.ca/*
+  X-Robots-Tag: noindex, nofollow
+
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex, nofollow
+
 # Nuxt payloads and build metadata must be revalidated so open tabs can detect
 # a newly promoted deployment.
 /_payload.json
