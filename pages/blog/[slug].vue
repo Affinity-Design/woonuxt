@@ -64,7 +64,7 @@ useHead({
           },
           address: {
             '@type': 'PostalAddress',
-            addressLocality: 'Toronto',
+            addressLocality: 'Mississauga',
             addressRegion: 'ON',
             addressCountry: 'CA',
           },
@@ -142,7 +142,6 @@ const categoryMapping = [
   {display: 'Skate Parts', slug: 'replacement-parts'},
   {display: 'Protection Gear', slug: 'protection-gear-and-apparel'},
   {display: 'Skate Tools', slug: 'skate-tools'},
-  {display: 'Scooters', slug: 'scooters'},
 ];
 
 const productCategories = computed(() => {
