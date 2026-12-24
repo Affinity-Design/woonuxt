@@ -3,6 +3,8 @@ import {ref, computed, onMounted, onUnmounted, watch, watchEffect, nextTick} fro
 import VueTurnstile from 'vue-turnstile';
 import {convertToCAD} from '~/utils/priceConverter';
 import {getSafeErrorLogDetails, getSafePaymentErrorMessage} from '#shared/utils/publicErrorMessages.mjs';
+import {isForeignCurrencyTotal} from '#shared/utils/cartCurrency.mjs';
+import {getItemsNotShippableTo} from '#shared/utils/internationalRestriction.mjs';
 
 const {t} = useI18n();
 const {query} = useRoute();
@@ -251,6 +253,22 @@ const payNow = async () => {
       throw new Error(paymentError.value);
     }
 
+    // Some products cannot be delivered outside the US and Canada. Only before payment: a charged
+    // customer must still reach order creation.
+    if (!helcimPaymentComplete.value) {
+      const deliveryAddress = orderInput.value.shipToDifferentAddress ? customer.value?.shipping : customer.value?.billing;
+      const cartItems = (cart.value.contents?.nodes || []).map((item: any) => ({
+        productId: item.product?.node?.databaseId,
+        variationId: item.variation?.node?.databaseId,
+        name: item.product?.node?.name || item.variation?.node?.name,
+      }));
+      const refusedItems = getItemsNotShippableTo(deliveryAddress?.country, cartItems);
+      if (refusedItems.length > 0) {
+        paymentError.value = `Sorry, we can only ship ${refusedItems.join(', ')} within Canada and the United States. Please remove it from your cart to continue.`;
+        throw new Error(paymentError.value);
+      }
+    }
+
     // A prefilled address (returning customer) that was never confirmed means the shipping options never showed,
     // so WooCommerce's preselected Store Pickup would be charged and ordered. Show the options first.
     if (!helcimPaymentComplete.value && !allProductsAreVirtual.value && !showShippingRates.value) {
@@ -376,6 +394,13 @@ const payNow = async () => {
             paymentError.value = "We couldn't confirm your shipping option. Please choose a shipping option and try again.";
             throw new Error(paymentError.value);
           }
+        }
+
+        // Helcim is always charged in CAD with the cart's plain number, so a cart priced in another currency
+        // (non-Canadian shipping address) would be charged the wrong amount. Stop before the card is touched.
+        if (isForeignCurrencyTotal(cart.value?.total)) {
+          paymentError.value = t('messages.shop.canadaOnlyPayment');
+          throw new Error(paymentError.value);
         }
 
         // Trigger Helcim payment process
